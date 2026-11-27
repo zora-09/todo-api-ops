@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from sqlalchemy import Session, text
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from .database import Base, SessionLocal, engine
 from .observability import REQUEST_DURATION, REQUESTS
