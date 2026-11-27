@@ -1,0 +1,39 @@
+groups:
+  - name: todo-api
+    rules:
+      - alert: TodoApiMetricsDown
+        expr: up{job="todo-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus 抓不到 todo-api 指标"
+          description: "连续 1 分钟无法抓取 /metrics，检查 todo-app 容器与 8080 端口。"
+
+      - alert: TodoApiHealthz503
+        expr: sum(increase(http_requests_total{path="/healthz", status="503"}[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "/healthz 返回过 503"
+          description: "数据库不可达或连接异常，立即检查 todo-db 容器状态。"
+
+      - alert: TodoApiHigh5xxRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "5xx 比例超过 5%"
+          description: "近 5 分钟 5xx 占比高于阈值，检查应用日志定位错误。"
+
+      - alert: TodoApiLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P95 延迟超过 1 秒"
+          description: "接口整体变慢，检查 CPU/内存水位与数据库慢查询。"

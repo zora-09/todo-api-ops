@@ -1,0 +1,11 @@
+---
+# 使用前先执行:
+#   cp group_vars/all.yml.example group_vars/all.yml
+#   编辑后将 todo_db_password 改为强密码
+#   ansible-vault encrypt group_vars/all.yml
+# 之后每次执行加 --ask-vault-pass
+todo_db_user: todo_user
+todo_db_name: todo
+todo_db_password: "CHANGE_ME_STRONG_PASSWORD"
+todo_app_version: "1.0.0"
+grafana_admin_password: "CHANGE_ME_GRAFANA_ADMIN"

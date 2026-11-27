@@ -1,0 +1,106 @@
+---
+- name: Deploy todo-api (FastAPI + PostgreSQL) to Rocky Linux
+  hosts: rocky
+  become: true
+
+  tasks:
+    - name: Add Docker CE repository (Rocky 兼容 CentOS 仓库)
+      ansible.builtin.command:
+        cmd: dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+      args:
+        creates: /etc/yum.repos.d/docker-ce.repo
+
+    - name: Install Docker Engine and Compose plugin
+      ansible.builtin.dnf:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+    - name: Enable and start docker service
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Allow deploy user to use docker without sudo
+      ansible.builtin.user:
+        name: deploy
+        groups: docker
+        append: true
+
+    - name: Create application directory
+      ansible.builtin.file:
+        path: /opt/todo-api
+        state: directory
+        owner: deploy
+        group: deploy
+        mode: "0755"
+
+    - name: Copy application source code
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../app/"
+        dest: /opt/todo-api/app/
+        owner: deploy
+        group: deploy
+        mode: "0644"
+
+    - name: Copy requirements.txt
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../requirements.txt"
+        dest: /opt/todo-api/requirements.txt
+        owner: deploy
+        group: deploy
+        mode: "0644"
+
+    - name: Copy Dockerfile
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../Dockerfile"
+        dest: /opt/todo-api/Dockerfile
+        owner: deploy
+        group: deploy
+        mode: "0644"
+
+    - name: Copy docker-compose.yml
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../docker-compose.yml"
+        dest: /opt/todo-api/docker-compose.yml
+        owner: deploy
+        group: deploy
+        mode: "0644"
+
+    - name: Copy monitoring configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../monitoring/"
+        dest: /opt/todo-api/monitoring/
+        owner: deploy
+        group: deploy
+        mode: "0644"
+
+    - name: Render .env from vault variables
+      ansible.builtin.template:
+        src: templates/env.j2
+        dest: /opt/todo-api/.env
+        owner: deploy
+        group: deploy
+        mode: "0600"
+
+    - name: Build and start the stack
+      ansible.builtin.command:
+        cmd: docker compose up -d --build
+        chdir: /opt/todo-api
+      register: compose_result
+      changed_when: false
+
+    - name: Verify /healthz returns 200
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/healthz
+        status_code: 200
+      register: healthz_result
+      retries: 10
+      delay: 3
+      until: healthz_result.status == 200
+      changed_when: false

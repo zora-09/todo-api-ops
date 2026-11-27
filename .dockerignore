@@ -1,0 +1,10 @@
+.git
+.gitignore
+.env
+ansible/
+__pycache__/
+*.pyc
+*.pyo
+.dockerignore
+Dockerfile
+docker-compose.yml

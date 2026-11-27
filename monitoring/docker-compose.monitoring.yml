@@ -1,0 +1,53 @@
+# 监控栈 overlay：与主 compose 一起使用（在项目根目录执行）：
+#   docker compose -f docker-compose.yml -f monitoring/docker-compose.monitoring.yml up -d
+# 端口只绑定 127.0.0.1，外部访问走 SSH 隧道，不开安全组端口
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: todo-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: todo-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      # 密码来自 .env，生产必须修改
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin-please-change}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      # 自动 provisioning：数据源 + 看板，无需手工导入
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  promdata:
+  grafanadata:

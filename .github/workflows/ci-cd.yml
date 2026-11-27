@@ -1,0 +1,65 @@
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps and syntax check
+        run: |
+          pip install --quiet -r requirements.txt
+          python -m compileall -q app
+
+      - name: Build image
+        run: docker build -t todo-api:ci .
+
+      - name: Smoke test (start stack, check healthz, tear down)
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci-test-password/" .env
+          docker compose up -d --build
+          sleep 10
+          curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/version
+          docker compose down -v
+
+  deploy:
+    # 仅 main 分支 push 和 v* tag 触发部署
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy to Rocky via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.ROCKY_HOST }}
+          username: ${{ secrets.ROCKY_USER }}
+          key: ${{ secrets.ROCKY_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/todo-api
+            git fetch --all --tags
+            git checkout --force "${{ github.sha }}"
+            # tag 发布时同步版本号到 .env，镜像 tag 随 APP_VERSION 变化
+            if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+              sed -i "s/^APP_VERSION=.*/APP_VERSION=${{ github.ref_name }}/" .env
+            fi
+            docker compose up -d --build
+            sleep 8
+            curl -fsS http://127.0.0.1:8080/healthz
+            curl -fsS http://127.0.0.1:8080/version

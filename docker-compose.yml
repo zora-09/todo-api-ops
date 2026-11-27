@@ -1,0 +1,52 @@
+services:
+  app:
+    build: .
+    image: todo-api:${APP_VERSION:-1.0.0}
+    container_name: todo-app
+    restart: unless-stopped
+    ports:
+      - "8080:8000"
+    environment:
+      # 数据库地址通过环境变量注入，禁止硬编码
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+    depends_on:
+      db:
+        condition: service_healthy
+    # 适配 2核4G 服务器：应用容器限制 256m
+    mem_limit: 256m
+    # 给优雅关闭留足时间（uvicorn graceful timeout 20s）
+    stop_grace_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    image: postgres:16.4-alpine3.20
+    container_name: todo-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # PostgreSQL 端口不映射到宿主机，只在 compose 内部网络暴露
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    # 数据库容器限制 512m
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
