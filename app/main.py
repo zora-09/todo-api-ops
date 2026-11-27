@@ -9,7 +9,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .database import Base, SessionLocal, engine
+from .database import SessionLocal, engine
+from .models import Base
 from .observability import REQUEST_DURATION, REQUESTS
 from .schemas import TodoCreate, TodoOut, TodoUpdate
 
