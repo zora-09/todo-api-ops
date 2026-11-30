@@ -1,6 +1,10 @@
 services:
   app:
-    build: .
+    build: 
+      context: .
+      args:
+        # pip 源作为构建参数注入，国内构建默认走阿里云镜像，CI 端可用环境变量覆盖
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}
     image: todo-api:${APP_VERSION:-1.0.0}
     container_name: todo-app
     restart: unless-stopped
